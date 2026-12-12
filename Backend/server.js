@@ -1,18 +1,28 @@
 require("dotenv").config();
 
+// External Dependencies
 const express = require("express");
-const helmet = require("helmet")
-const cors = require("cors")
+const helmet = require("helmet");
+const cors = require("cors");
 const { rateLimit } = require("express-rate-limit");
-const TaskRoute = require("./routes/taskRoutes");
+
+// Internal Dependencies
 const connectDB = require("./config/db");
-const errorMiddleware = require("./middleware/errorMiddlewares");
-const userRoute = require("./routes/user.Routes");
 const redisClient = require("./config/redis");
 
-const app = express();
+// Routes
+const taskRoutes = require("./routes/taskRoutes");
+const userRoutes = require("./routes/user.Routes");
 
-const limiter = rateLimit({
+// Middleware
+const errorMiddleware = require("./middleware/errorMiddlewares");
+
+// App Configuration
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Rate Limiting
+const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 100,
   message: {
@@ -20,53 +30,53 @@ const limiter = rateLimit({
     message: "Too many requests. Please try again later.",
   },
 });
-const port = 5000;
 
-// Middleware
+// Global Middleware
+app.use(helmet());
 
 app.use(
   cors({
-    origin: "http://localhost:5173",
-    methods: ["GET", "POST", "PUT",  "DELETE"],
+    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    methods: ["GET", "POST", "PUT", "DELETE"],
     credentials: true,
   }),
 );
+
 app.use(express.json());
-app.use(helmet())
 app.use(express.urlencoded({ extended: true }));
 
-app.use("/api", limiter)
+// API Rate Limiting
+app.use("/api", apiLimiter);
 
-// Routes
-app.use("/api/tasks", TaskRoute);
-app.use("/api/users", userRoute);
+// API Routes
+app.use("/api/tasks", taskRoutes);
+app.use("/api/users", userRoutes);
 
-// Root Route
+// Health Check
 app.get("/", (req, res) => {
-  console.log("Root Route Hit");
-  res.send("Server is running");
+  res.status(200).json({
+    success: true,
+    message: "Task Management API is running",
+  });
 });
 
-// Error Middleware
+// Global Error Handler
 app.use(errorMiddleware);
 
-// Start Server
+// Server Startup
 const startServer = async () => {
   try {
-    // Connect MongoDB
     await connectDB();
-    console.log("MongoDB Connected Successfully");
+    console.log("MongoDB connected successfully");
 
-    // Connect Redis
     await redisClient.connect();
-    console.log("Redis Connected Successfully");
+    console.log("Redis connected successfully");
 
-    // Start Express Server
-    app.listen(port, () => {
-      console.log(`API is running on port: ${port}`);
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
     });
   } catch (error) {
-    console.error("Server Startup Error:", error);
+    console.error("Server startup failed:", error.message);
     process.exit(1);
   }
 };
